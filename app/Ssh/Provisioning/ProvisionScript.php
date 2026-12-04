@@ -74,7 +74,21 @@ SENTINEL_UPDATER
 {$bundle}
 SENTINEL_BUNDLE
 
-    # 5. Sanity checks (informational, never fatal)
+    # 5. Sudo log. sudo-rs has no "logfile" setting, so rsyslog copies this user's sudo lines to their own file.
+    if command -v rsyslogd >/dev/null; then
+        cat > /etc/rsyslog.d/30-sentinel-sudo.conf <<'SENTINEL_RSYSLOG'
+if \$programname == 'sudo' and re_match(\$msg, '^ *{$user} : ') then /var/log/sentinel-sudo.log
+SENTINEL_RSYSLOG
+        touch /var/log/sentinel-sudo.log
+        # Where rsyslog drops its privileges (Ubuntu), a root-owned file would be unwritable for it.
+        if id -u syslog >/dev/null 2>&1; then chown syslog:adm /var/log/sentinel-sudo.log; fi
+        chmod 0640 /var/log/sentinel-sudo.log
+        systemctl restart rsyslog || echo "WARNING: rsyslog did not restart: /var/log/sentinel-sudo.log is not being written." >&2
+    else
+        echo "Note: rsyslog is not installed: the sudo commands of {$user} are only in the journal."
+    fi
+
+    # 6. Sanity checks (informational, never fatal)
     if command -v sshd >/dev/null && sshd -T 2>/dev/null | grep -qE '^allow(users|groups) '; then
         sshd -T 2>/dev/null | grep -qE "^allowusers {$user}\$" \\
             || echo "WARNING: sshd restricts logins (AllowUsers/AllowGroups) and does not list {$user}: add it, then reload sshd." >&2
@@ -86,7 +100,7 @@ SENTINEL_BUNDLE
     echo "Done. Effective sudo rights of {$user}:"
     sudo -l -U {$user}
 
-    # 6. Host keys: shown here, and reported to Sentinel over TLS so it can pin the right one without copy-paste
+    # 7. Host keys: shown here, and reported to Sentinel over TLS so it can pin the right one without copy-paste
     # A leftover key this OpenSSH no longer reads (DSA on recent releases) cannot be offered by sshd anyway: skip it.
     local fingerprints="" pub fp
     for pub in /etc/ssh/ssh_host_*_key.pub; do

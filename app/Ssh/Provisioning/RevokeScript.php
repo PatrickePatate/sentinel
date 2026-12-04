@@ -21,7 +21,8 @@ class RevokeScript
 # 6. Purge: remove custom fail2ban filters/jails created by Sentinel, then the user and its home
 rm -f /etc/fail2ban/jail.d/sentinel-*.local /etc/fail2ban/filter.d/sentinel-*.conf
 command -v fail2ban-client >/dev/null && fail2ban-client reload >/dev/null 2>&1 || true
-rm -f /var/log/sentinel-sudo.log
+rm -f /etc/rsyslog.d/30-sentinel-sudo.conf /var/log/sentinel-sudo.log
+systemctl try-restart rsyslog 2>/dev/null || true
 BASH : '';
 
         $delete = $purge ? "userdel -r {$user} 2>/dev/null || true" : "echo \"User {$user} kept (locked, no key). Use --purge to delete it.\"";
