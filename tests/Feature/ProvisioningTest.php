@@ -97,14 +97,16 @@ it('accepts the key from anywhere when no source IP is configured', function () 
     expect($script)->toContain("'restrict ssh-ed25519")->not->toContain('from=');
 });
 
+it('logs sudo commands through rsyslog, since sudo-rs has no logfile setting', function () {
+    $script = app(ProvisionScript::class)->render(provisionedMachine());
+
+    expect(builder()->render('sentinel'))->not->toContain('logfile', 'requiretty')
+        ->and($script)->toContain("if \$programname == 'sudo' and re_match(\$msg, '^ *sentinel : ') then /var/log/sentinel-sudo.log");
+});
+
 it('generates a sudoers file that visudo accepts', function () {
     if (Process::run('command -v visudo')->failed()) {
         $this->markTestSkipped('visudo not installed');
-    }
-
-    // The Rust rewrite does not know the `requiretty` and `logfile` settings that sudo itself accepts.
-    if (str_contains(Process::run('visudo --version')->output(), 'visudo-rs')) {
-        $this->markTestSkipped('visudo-rs does not implement every sudoers setting');
     }
 
     $file = tempnam(sys_get_temp_dir(), 'sudoers');
